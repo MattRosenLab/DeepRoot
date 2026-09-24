@@ -1,4 +1,5 @@
 import argparse
+import csv
 import gc
 import importlib.metadata
 import json
@@ -6,6 +7,7 @@ import os
 import platform
 import time
 from pathlib import Path
+from dataclasses import asdict
 
 import nibabel as nib
 import numpy as np
@@ -71,7 +73,7 @@ def collect_inputs(path, mode):
 
 def runtime_info(device):
     packages = {}
-    for name in ("torch", "numpy", "nibabel", "scipy", "SimpleITK", "acvl-utils",
+    for name in ("torch", "numpy", "nibabel", "scipy", "scikit-image", "SimpleITK", "acvl-utils",
                  "dynamic-network-architectures", "deeproot-nnunet-inference"):
         try:
             packages[name] = importlib.metadata.version(name)
@@ -84,7 +86,7 @@ def runtime_info(device):
 
 
 def run(args):
-    from deeproot import sr, segment
+    from deeproot import sr, segment, traits
 
     start = time.monotonic()
     device = resolve_device(args.device)
@@ -97,10 +99,14 @@ def run(args):
             raise ValueError("--tile-size must be nonnegative")
     inputs = collect_inputs(args.input, args.command)
     stages = ("sr", "segment") if args.command == "pipeline" else (args.command,)
+    settings = traits.settings_from_args(args) if "segment" in stages else None
+    directions = {p: traits.growth_direction(nib.load(p), settings) for p in inputs} if settings else {}
     manifest = verify_models(args.model_dir, stages)
     output = Path(args.output).resolve()
     jobs = []
     planned = [output / "run.json"]
+    if settings:
+        planned.extend(traits.csv_paths(output))
     for file in inputs:
         name = case_id(file)
         sr_path = output / "sr" / f"{name}_0000.nii.gz"
@@ -143,11 +149,61 @@ def run(args):
             if args.command == "pipeline":
                 print(f"Segmentation of super-resolved image: {sr_path}", flush=True)
                 segment.run_file(sr_path, sr_seg_path, predictor)
+        del predictor
+        gc.collect()
+        if device.type == "cuda":
+            torch.cuda.empty_cache()
+        cases, branches = [], []
+        for file, _, raw_seg_path, sr_seg_path, _ in jobs:
+            masks = [("raw", raw_seg_path)]
+            if args.command == "pipeline":
+                masks.append(("sr", sr_seg_path))
+            for source, path in masks:
+                print(f"Root traits ({source}): {path}", flush=True)
+                summary, rows = traits.analyze_file(path, case_id(file), source, settings,
+                                                   directions[file], path.relative_to(output))
+                cases.append(summary)
+                branches.extend(rows)
+        traits.write_statistics(output, cases, branches)
     report = runtime_info(device)
     report.update({"arguments": vars(args), "model_files": manifest["files"],
                    "inputs": [str(p.resolve()) for p in inputs],
                    "outputs": [str(p) for p in planned if p.name != "run.json"],
                    "seconds": round(time.monotonic() - start, 2)})
+    if settings:
+        report["traits"] = {"method": "top-down-greedy-paths-v1", "settings": asdict(settings),
+                            "length_unit": "mm", "volume_unit": "mm3", "angle_unit": "degrees"}
+    (output / "run.json").write_text(json.dumps(report, indent=2) + "\n")
+    print(f"Finished in {report['seconds']} seconds. Outputs: {output}", flush=True)
+
+
+def run_traits(args):
+    """Recompute CSVs from existing masks without rerunning neural networks."""
+    from deeproot import traits
+
+    start = time.monotonic()
+    settings = traits.settings_from_args(args)
+    inputs = collect_inputs(args.input, "traits")
+    for path in inputs:
+        traits.geometry(nib.load(path), settings.assume_mm)
+    output = Path(args.output).resolve()
+    planned = [output / "run.json", *traits.csv_paths(output)]
+    for path in planned:
+        if path.exists() and not args.overwrite:
+            raise FileExistsError(f"Output exists: {path}; choose another folder or use --overwrite")
+    cases, branches = [], []
+    for path in inputs:
+        print(f"Root traits: {path}", flush=True)
+        summary, rows = traits.analyze_file(path, case_id(path), args.segmentation_name, settings, mask_file=path.name)
+        cases.append(summary)
+        branches.extend(rows)
+    traits.write_statistics(output, cases, branches)
+    report = runtime_info(torch.device("cpu"))
+    report.update(arguments=vars(args), inputs=[str(p.resolve()) for p in inputs],
+                  outputs=[str(p) for p in traits.csv_paths(output)],
+                  traits={"method": "top-down-greedy-paths-v1", "settings": asdict(settings),
+                          "length_unit": "mm", "volume_unit": "mm3", "angle_unit": "degrees"},
+                  seconds=round(time.monotonic() - start, 2))
     (output / "run.json").write_text(json.dumps(report, indent=2) + "\n")
     print(f"Finished in {report['seconds']} seconds. Outputs: {output}", flush=True)
 
@@ -194,20 +250,31 @@ def smoke_test(args):
             or not np.isin(raw_mask.get_fdata(), [0, 1]).all()
             or not np.isin(sr_mask.get_fdata(), [0, 1]).all()):
         raise RuntimeError("Smoke test failed: invalid intensities or labels")
-    print("Smoke test PASSED: SR image, raw-input mask, and SR-image mask; correct geometry and labels.")
+    with (output / "results/statistics/case_level_metrics.csv").open() as stream:
+        summaries = list(csv.DictReader(stream))
+    if len(summaries) != 2 or {r["segmentation"] for r in summaries} != {"raw", "sr"}:
+        raise RuntimeError("Smoke test failed: expected one trait summary for each mask")
+    for row, mask in zip(summaries, (raw_mask, sr_mask)):
+        volume = np.count_nonzero(mask.get_fdata()) * abs(np.linalg.det(mask.affine[:3, :3]))
+        if not np.isclose(float(row["mask_volume_mm3"]), volume):
+            raise RuntimeError("Smoke test failed: trait volume disagrees with the segmentation mask")
+    print("Smoke test PASSED: SR image, raw-input mask, SR-image mask, and trait CSVs; correct geometry, labels, and volumes.")
     print("This is an execution check; it does not measure segmentation accuracy.")
 
 
 def main(argv=None):
+    from deeproot import traits
+
     parser = argparse.ArgumentParser(description="DeepRoot: low-field root MRI inference")
     parser.add_argument("--version", action="version", version=__version__)
     sub = parser.add_subparsers(dest="command", required=True)
-    for command in ("sr", "segment", "pipeline", "doctor", "smoke-test"):
+    for command in ("sr", "segment", "pipeline", "traits", "doctor", "smoke-test"):
         description = ("Save the super-resolved image plus independent segmentations of the raw input "
-                       "and the super-resolved image." if command == "pipeline" else None)
+                       "and the super-resolved image, plus root-trait CSVs for both masks." if command == "pipeline" else None)
         p = sub.add_parser(command, description=description)
-        p.add_argument("--model-dir", default=os.environ.get("DEEPROOT_MODELS", "models"))
-        p.add_argument("--device", default="auto", help="auto (CUDA if available, otherwise CPU), cpu, cuda[:N]")
+        if command != "traits":
+            p.add_argument("--model-dir", default=os.environ.get("DEEPROOT_MODELS", "models"))
+            p.add_argument("--device", default="auto", help="auto (CUDA if available, otherwise CPU), cpu, cuda[:N]")
         p.add_argument("--threads", type=int, default=4, help="CPU threads (default: 4)")
         if command == "doctor":
             continue
@@ -216,6 +283,10 @@ def main(argv=None):
         if command == "smoke-test":
             continue
         p.add_argument("--input", required=True, help="A NIfTI file or folder (non-recursive)")
+        if command in ("segment", "pipeline", "traits"):
+            traits.add_arguments(p)
+        if command == "traits":
+            p.add_argument("--segmentation-name", default="mask", help="Source label written to CSVs (default: mask)")
         if command in ("sr", "pipeline"):
             p.add_argument("--target-res", type=float, default=1.0, help="Isotropic voxel size in input header units (default: 1)")
             p.add_argument("--norm-quantile", type=float, default=0.999)
@@ -232,7 +303,9 @@ def main(argv=None):
         os.environ["nnUNet_def_n_proc"] = str(args.threads)
         os.environ["nnUNet_n_proc_DA"] = "1"
         torch.set_num_threads(args.threads)
-        if args.command == "doctor":
+        if args.command == "traits":
+            run_traits(args)
+        elif args.command == "doctor":
             device = resolve_device(args.device)
             info = runtime_info(device)
             verify_models(args.model_dir)

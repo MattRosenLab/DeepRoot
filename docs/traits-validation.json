@@ -1,0 +1,63 @@
+{
+  "version": "0.2.0",
+  "regression_tests_passed": 32,
+  "docker_vm_memory_gib": 16,
+  "native_python_folder": {
+    "input_cases": 2,
+    "image_outputs": 6,
+    "case_rows": 4,
+    "pipeline_seconds": 28.79
+  },
+  "containers": {
+    "arm64": {
+      "platform": "Linux-7.0.12-linuxkit-aarch64-with-glibc2.36",
+      "pipeline_seconds": 247.86,
+      "packages": {
+        "torch": "2.7.1+cpu",
+        "numpy": "1.26.4",
+        "nibabel": "5.3.2",
+        "scipy": "1.15.3",
+        "scikit-image": "0.25.2",
+        "SimpleITK": "2.4.1",
+        "acvl-utils": "0.2.2",
+        "dynamic-network-architectures": "0.3.1",
+        "deeproot-nnunet-inference": "2.5.0"
+      },
+      "input_cases": 1,
+      "case_level_metrics.csv": {
+        "rows": 2,
+        "maximum_absolute_numeric_difference_from_native": 0.0
+      },
+      "branch_level_metrics.csv": {
+        "rows": 2,
+        "maximum_absolute_numeric_difference_from_native": 0.0
+      },
+      "image_arrays_unchanged_from_0_1_0": true
+    },
+    "amd64": {
+      "platform": "Linux-7.0.12-linuxkit-x86_64-with-glibc2.36",
+      "pipeline_seconds": 34.81,
+      "packages": {
+        "torch": "2.7.1+cpu",
+        "numpy": "1.26.4",
+        "nibabel": "5.3.2",
+        "scipy": "1.15.3",
+        "scikit-image": "0.25.2",
+        "SimpleITK": "2.4.1",
+        "acvl-utils": "0.2.2",
+        "dynamic-network-architectures": "0.3.1",
+        "deeproot-nnunet-inference": "2.5.0"
+      },
+      "input_cases": 1,
+      "case_level_metrics.csv": {
+        "rows": 2,
+        "maximum_absolute_numeric_difference_from_native": 1.2074182697257333e-06
+      },
+      "branch_level_metrics.csv": {
+        "rows": 2,
+        "maximum_absolute_numeric_difference_from_native": 1.2074182697257333e-06
+      },
+      "image_arrays_unchanged_from_0_1_0": true
+    }
+  }
+}

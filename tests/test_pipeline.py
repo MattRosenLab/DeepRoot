@@ -1,4 +1,5 @@
 import json
+import csv
 
 import nibabel as nib
 import numpy as np
@@ -31,9 +32,16 @@ def test_cli_pipeline_with_real_nnunet_preprocessing(tmp_path, tiny_models):
     report = json.loads((output / "run.json").read_text())
     assert report["arguments"]["disable_tta"] is True
     assert report["model_files"]["segment.pth"]["sha256"]
-    assert len(report["outputs"]) == 3
+    assert len(report["outputs"]) == 5
     assert {str(output / p) for p in ("sr/root_0000.nii.gz", "segment_raw/root.nii.gz",
-                                    "segment_sr/root.nii.gz")} == set(report["outputs"])
+                                    "segment_sr/root.nii.gz", "statistics/case_level_metrics.csv",
+                                    "statistics/branch_level_metrics.csv")} == set(report["outputs"])
+    with (output / "statistics/case_level_metrics.csv").open() as stream:
+        rows = list(csv.DictReader(stream))
+    assert [(r["case_id"], r["segmentation"]) for r in rows] == [("root", "raw"), ("root", "sr")]
+    for row, mask in zip(rows, (raw_seg, sr_seg)):
+        assert float(row["mask_volume_mm3"]) == pytest.approx(
+            np.count_nonzero(mask.get_fdata()) * abs(np.linalg.det(mask.affine[:3, :3])))
     # Each pipeline mask must agree with an independent standalone prediction
     # of its own source image (not a resized prediction of the other source).
     for name, input_image, expected_mask in (("raw", source, raw_seg),
@@ -52,6 +60,27 @@ def test_smoke_test_validates_all_three_outputs(tmp_path, tiny_models, capsys):
     main(["smoke-test", "--model-dir", str(tiny_models), "--output", str(tmp_path / "smoke"),
           "--device", "cpu", "--threads", "2"])
     assert "Smoke test PASSED" in capsys.readouterr().out
+
+
+def test_folder_pipeline_pairs_statistics_with_each_case_and_mask(tmp_path, tiny_models):
+    inputs = tmp_path / "inputs"
+    inputs.mkdir()
+    for name in ("plant_a", "plant_b"):
+        data = np.random.default_rng(1).uniform(1, 100, (6, 7, 8)).astype(np.float32)
+        image = nib.Nifti1Image(data, np.diag([2., 2., -2., 1.]))
+        image.header.set_xyzt_units("mm")
+        nib.save(image, inputs / f"{name}_0000.nii.gz")
+    output = tmp_path / "out"
+    main(["pipeline", "--model-dir", str(tiny_models), "--input", str(inputs),
+          "--output", str(output), "--device", "cpu", "--threads", "2", "--disable-tta"])
+    with (output / "statistics/case_level_metrics.csv").open() as stream:
+        rows = list(csv.DictReader(stream))
+    assert {(r["case_id"], r["segmentation"]) for r in rows} == {
+        (case, source) for case in ("plant_a", "plant_b") for source in ("raw", "sr")}
+    for row in rows:
+        assert (output / row["mask_file"]).is_file()
+        assert row["mask_top_is_high"] == ("True" if row["segmentation"] == "sr" else "False")
+    assert len(json.loads((output / "run.json").read_text())["outputs"]) == 8
 
 
 def test_corrupt_weights_are_rejected_before_loading(tiny_models):

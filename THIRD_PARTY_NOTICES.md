@@ -11,6 +11,9 @@
   package. The original attribution is retained.
 - PyTorch, dynamic-network-architectures, acvl-utils, batchgenerators, and other
   dependencies retain their respective upstream licenses in the installed packages.
+- `deeproot/traits.py` is adapted from the authors' supplied
+  `root_thickness_flush_angle_v3.1.py`; method refinements and source checksum are
+  documented in `docs/TRAITS.md`.
 
 No license has been chosen here for the authors' original code, pretrained weights,
 manuscript, or example data. That decision is left to the authors. This notice does

@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "deeproot-inference"
-version = "0.1.0"
-description = "DeepRoot pretrained inference for plant-root MRI super-resolution and segmentation"
+version = "0.2.0"
+description = "DeepRoot plant-root MRI super-resolution, segmentation, and root traits"
 readme = "README.md"
 requires-python = ">=3.11,<3.13"
 dependencies = [
@@ -13,6 +13,7 @@ dependencies = [
   "numpy==1.26.4",
   "nibabel==5.3.2",
   "scipy==1.15.3",
+  "scikit-image==0.25.2",
 ]
 
 [project.urls]

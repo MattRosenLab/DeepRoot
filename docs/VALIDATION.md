@@ -2,10 +2,42 @@
 
 Validation date: 24 September 2026.
 
-## Published container
+## Version 0.2.0: traits and native Python script
 
-Docker Hub tags `rosenlab/deeproot:0.1.0` and `rosenlab/deeproot:latest`
-identify the same multi-platform image, containing `linux/arm64` and `linux/amd64`:
+- 32 regression tests pass, including physical lengths/diameters/angles, anisotropic
+  distances, spatial units, first-slice paths, component filtering, empty masks,
+  direction preservation across axis flips/permutations, and multi-image folders.
+- The refined tracer matches the supplied script on a branched anisotropic fixture
+  in both growth directions, apart from the separately tested intentional fixes.
+- `python run_inference.py` processed two synthetic input images with the actual
+  pretrained models in 28.79 seconds on the Mac CPU. It wrote six images, four
+  case-level rows, and branch statistics. One case's three image arrays are
+  bit-for-bit identical to the corresponding v0.1.0 native smoke-test outputs.
+- The standalone trait command processed both saved full-size example masks.
+  With default filtering, it retained 61 raw-mask branches and 91 SR-mask branches.
+  The whole unmodified mask volumes were 126,504 mm³ and 103,770 mm³; after the
+  largest-component/hole-filling step, analyzed volumes were 80,760 mm³ and
+  68,684 mm³. These are method outputs, not biological accuracy measurements.
+- The Python model installer verified the 129,391,851-byte release archive and
+  all extracted model files in an empty directory, without Docker.
+- Real-weight container smoke tests passed on ARM64 (247.86 seconds) and AMD64
+  under Mac emulation (34.81 seconds). Both produced all images and CSVs.
+  The CSV values matched native results within 0.000002 in the recorded units;
+  all three image arrays were unchanged from v0.1.0 on each respective platform.
+  Measurements are recorded in `traits-validation.json`. These single-case
+  container times are not directly comparable with the two-case Python time.
+
+The model weights and inference calculations are unchanged. This release adds
+the documented trait method after segmentation. Full-volume segmentation was
+not rerun for the trait-only check; it used the validated masks recorded below.
+Version 0.2.0 excludes the example MRI, matching its removal from GitHub. The
+synthetic smoke test remains available. The original validation image is retained
+locally outside the public repository.
+
+## Original version 0.1.0 container
+
+Docker Hub tag `rosenlab/deeproot:0.1.0` identifies the original multi-platform
+image, containing `linux/arm64` and `linux/amd64`:
 
 ```text
 sha256:c03a26ade7c82d47a38294bb96681493128bc3589d8c8cd2d4880506d8ce3527
@@ -13,10 +45,11 @@ sha256:c03a26ade7c82d47a38294bb96681493128bc3589d8c8cd2d4880506d8ce3527
 
 The published image was pulled from Docker Hub, and `doctor --device cpu`
 verified both model checksums and network state dictionaries.
-Anonymous access to both tags and the documented `scripts/get_models.sh`
-download were verified; all four model-bundle file checksums matched.
+Anonymous access and the original Docker-based model download were verified;
+all four model-bundle file checksums matched. Since v0.2.0, the native model
+installer downloads directly from GitHub instead.
 
-## Tests
+## Version 0.1.0 tests
 
 - 14 regression tests passed after the inference-only folder cleanup.
 - The relocated SR network and spatial functions are AST-identical to the supplied
@@ -72,7 +105,9 @@ repository in the sibling `DeepRoot-local/` folder.
 
 ## Remaining validation
 
-An actual Ubuntu hardware run and NVIDIA GPU inference have not been tested.
+GitHub Actions passed the v0.1.0 synthetic-network regression tests on macOS 14,
+Ubuntu 22.04 AMD64, and Ubuntu 24.04 ARM64, and built both Linux container runtimes.
+Actual pretrained-model inference on an Ubuntu host and NVIDIA GPU inference have not been tested.
 The AMD64 test above ran under emulation on this Mac. The full supplied example
 has not been compared with original Ubuntu predictions or ground-truth masks.
 The full-volume run above disabled mirror augmentation; the CLI default enables it.

@@ -8,6 +8,7 @@ __pycache__/
 build/
 dist/
 outputs/
+input/
 .local/
 # Pretrained weights are distributed in the Docker image.
 *.pth
