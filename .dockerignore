@@ -1,0 +1,16 @@
+.git
+.venv
+**/.git
+**/__pycache__
+**/*.pyc
+**/*.egg-info
+**/build
+**/.DS_Store
+.pytest_cache
+.local
+outputs
+build
+dist
+*.docx
+*.tar.gz
+main_fig.png

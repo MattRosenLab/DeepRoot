@@ -1,0 +1,14 @@
+[build-system]
+requires = ["setuptools>=69,<81"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "deeproot-nnunet-inference"
+version = "2.5.0"
+description = "Vendored Skeleton Recall nnU-Net runtime for DeepRoot inference"
+requires-python = ">=3.11,<3.13"
+license = {file = "LICENSE"}
+readme = "PROVENANCE.md"
+
+[tool.setuptools.packages.find]
+include = ["nnunetv2*"]

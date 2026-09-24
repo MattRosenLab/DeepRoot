@@ -1,0 +1,18 @@
+.DS_Store
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+.ruff_cache/
+build/
+dist/
+outputs/
+.local/
+# Pretrained weights are distributed in the Docker image.
+*.pth
+*.pt
+# Manuscript drafts are not part of the software distribution.
+*.docx
+# Model release archives are distributed separately from Git.
+*.tar.gz

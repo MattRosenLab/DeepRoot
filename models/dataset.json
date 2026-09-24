@@ -1,0 +1,12 @@
+{
+  "channel_names": {
+    "0000": "T1"
+  },
+  "labels": {
+    "background": 0,
+    "root": 1
+  },
+  "numTraining": 37,
+  "file_ending": ".nii.gz",
+  "overwrite_image_reader_writer": "SimpleITKIO"
+}

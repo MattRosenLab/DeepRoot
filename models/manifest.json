@@ -1,0 +1,61 @@
+{
+  "format_version": 1,
+  "sources": {
+    "sr": {
+      "name": "checkpoint_0096.pth",
+      "sha256": "fc1bd152f780d7778ece76e68bf2182efad90c62db0d78b23624833cae4b783b",
+      "epoch_index": 95
+    },
+    "segment": {
+      "name": "checkpoint_final_real_topo.pth",
+      "sha256": "17baeef46c50de801eeec5f1db8abd93d64d032c2a552b6c19510f98532da21a",
+      "current_epoch": 110
+    }
+  },
+  "files": {
+    "sr.pth": {
+      "sha256": "da0e5668afb806fda7e982ce495f5d702140087c0b4a7b70ab41a2137ecbf894",
+      "bytes": 14640533
+    },
+    "segment.pth": {
+      "sha256": "1ca4668798fef813f2e968388f3985bf0e051555be86bfc7a13b3237f7b7681a",
+      "bytes": 124859047
+    },
+    "plans.json": {
+      "sha256": "580e74602af6c06f66e5e8dca41159b390e4796f3cb825145f00a0672eefa979",
+      "bytes": 10868
+    },
+    "dataset.json": {
+      "sha256": "9fefa061ff61ea0f5a9bce864d5cf5cb24637726aca186cc0fd2f5fe32f38da3",
+      "bytes": 199
+    }
+  },
+  "segmentation": {
+    "plans_source": "supplied",
+    "configuration": "3d_fullres",
+    "trainer_name": "nnUNetTrainer",
+    "inference_spacing": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "training_spacing": [
+      2.0,
+      2.0,
+      2.0
+    ],
+    "inference_dataset": "Dataset004_root_real_and_syn",
+    "training_dataset": "Dataset003_root_4_sbjs_test5",
+    "supplied_plans_match_training": false
+  },
+  "sr": {
+    "target_resolution": 1.0,
+    "normalization_quantile": 0.999,
+    "architecture_source": "deeproot/sr_network.py"
+  },
+  "notes": [
+    "Inference uses external plans by default, matching nnU-Net model-folder behavior.",
+    "The supplied external plans use 1 mm spacing; the checkpoint training plans use 2 mm.",
+    "Trainer metadata says nnUNetTrainer; the checkpoint alone does not establish the training loss."
+  ]
+}
