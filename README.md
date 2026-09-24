@@ -1,6 +1,6 @@
 # DeepRoot
 
-This is the public inference code for our manuscript:
+This is the public code for our manuscript:
 
 **DeepRoot: Deep learning reveals 3D root architecture and environmental signatures in soil using low-field MRI**
 
