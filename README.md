@@ -1,47 +1,78 @@
 # DeepRoot
 
-This is the public code for our manuscript:
+DeepRoot maps **3D root architecture in intact soil cores** using low-field MRI.
+It segments each scan before and after super-resolution (SR) and measures root
+volume, branch count, length, thickness and angle in both masks.
 
-**DeepRoot: Deep learning reveals 3D root architecture and environmental signatures in soil using low-field MRI**
+[Docker quickstart](#run-with-docker) · [Python setup](#run-with-python) ·
+[Pretrained models](https://github.com/hongweilibran/DeepRoot/releases/tag/v0.2.0) ·
+[Trait definitions](docs/TRAITS.md) · [Validation](docs/VALIDATION.md)
 
-DeepRoot applies pretrained super-resolution and segmentation models to 3D
-plant-root MRI. For each input image, it saves:
+[![Rotating 3D masks of sorghum roots in clay (top) and silt loam (bottom) at 60, 85, 100 and 120 days after planting. The scale bar represents 5 cm.](docs/media/root-preview.webp)](docs/media/deeproot.mp4?raw=true)
 
-1. The super-resolved image.
-2. A segmentation of the raw input image.
-3. A segmentation of the super-resolved image.
-4. Root-trait CSVs for both segmentation masks.
+**[Full video (36 s, MP4)](docs/media/deeproot.mp4?raw=true)** ·
+0:00 Soil texture · 0:12 Water availability · 0:24 Native vs. SR segmentation
 
-[Docker Hub](https://hub.docker.com/r/rosenlab/deeproot) ·
-[Validation record](docs/VALIDATION.md) · [Trait definitions](docs/TRAITS.md)
+The preview shows different sorghum plants at four dates after planting.
+Day 60 was rainfed. Days 85, 100 and 120 show plants from water-deficit plots,
+with day 85 sampled before the soil dried down. The video also compares both
+watering treatments in silt loam on days 100 and 120.
+
+## From MRI to root traits
+
+[![Figure 1. Low-field MRI of intact soil cores, reference measurements at harvest, training of the two models, and extraction of root traits for comparisons across soil and moisture conditions.](docs/media/figure-1.png)](docs/media/figure-1.png)
+
+**Figure 1.** We scanned intact soil cores and measured the roots at harvest
+(A–B). DeepRoot combines super-resolution and topology-aware segmentation
+(C) to trace branches and compare root architecture across environments (D).
+
+*Hongwei Bran Li et al. DeepRoot: Deep learning reveals 3D root architecture and environmental signatures in soil using low-field MRI.*
 
 ## Run with Docker
 
-Install Docker Desktop on an Apple Silicon Mac or Docker Engine on Ubuntu.
-For Docker Desktop, set **Settings → Resources → Memory to 16 GB**.
-The image supports ARM64 and AMD64 CPUs and includes both pretrained models.
-Place your own 3D NIfTI images in an `input` folder. No example MRI is bundled;
-the smoke test creates a small synthetic image.
+The [Docker image](https://hub.docker.com/r/rosenlab/deeproot) includes both
+pretrained models and runs on ARM64 and AMD64 CPUs. Use Docker Desktop on
+Apple Silicon or Docker Engine on Ubuntu. In Docker Desktop, set **Settings →
+Resources → Memory** to **16 GB**.
+
+### Test the installation
+
+The smoke test generates a small synthetic scan and checks the images, masks
+and trait tables. Look for `Smoke test PASSED` in the terminal. Docker removes
+the temporary test files when the container exits.
 
 ```bash
 docker pull rosenlab/deeproot:0.2.0
 docker run --rm rosenlab/deeproot:0.2.0 smoke-test --device cpu --output /tmp/smoke
 ```
 
-To process your own images, place 3D, single-channel `.nii` or `.nii.gz` files
-in an `input` folder:
+### Process your scans
+
+Create two folders in your working directory.
 
 ```bash
-mkdir -p outputs
+mkdir -p input outputs
+```
+
+Place single-channel 3D NIfTI files (`.nii` or `.nii.gz`) directly in
+`input/`. DeepRoot reads only the top level. Each filename must be unique
+after removing the extension and any trailing `_0000`.
+
+```bash
 docker run --rm --user "$(id -u):$(id -g)" \
   -v "$PWD/input:/input:ro" -v "$PWD/outputs:/output" \
   rosenlab/deeproot:0.2.0 pipeline \
   --input /input --output /output/my-run --device cpu
 ```
 
-## Run natively on macOS or Ubuntu
+For one scan, replace `--input /input` with a file path such as
+`--input /input/plant01.nii.gz`. A full volume can take tens of minutes on a
+CPU. See the [measured runtimes](docs/VALIDATION.md) and [output files](#outputs).
 
-Use Python 3.12. On Apple Silicon, use an ARM64 Python installation.
+## Run with Python
+
+Use Python 3.12 on macOS or Ubuntu. On Apple Silicon, use ARM64 Python.
+The native installation runs independently of Docker.
 
 ```bash
 git clone https://github.com/hongweilibran/DeepRoot.git
@@ -50,103 +81,113 @@ python3.12 -m venv .venv
 source .venv/bin/activate
 ```
 
-Install PyTorch on macOS:
+Install PyTorch for your platform.
+
+**macOS**
 
 ```bash
 python -m pip install torch==2.7.1
 ```
 
-On Ubuntu, install the CPU build instead:
+**Ubuntu (CPU)**
 
 ```bash
 python -m pip install torch==2.7.1 --index-url https://download.pytorch.org/whl/cpu
 ```
 
-Install DeepRoot and download the pretrained models from the GitHub release:
+Install the inference package from the repository root.
 
 ```bash
 python -m pip install -r requirements/inference.txt
 python -m pip install --no-deps ./vendor/skeleton-recall .
+```
+
+If you already have binary masks, you can [measure traits](#measure-existing-masks)
+now. For MRI inference, download the pretrained models and check the installation.
+The installer verifies the archive (about 129 MB) and the files in `models/`.
+
+```bash
 python scripts/download_models.py
 deeproot doctor --device cpu
 deeproot smoke-test --device cpu --output outputs/smoke
 ```
 
-This Python workflow does **not** require Docker. The download script verifies
-the model archive and individual model files. Weights are stored in `models/`
-and excluded from Git; they are also included in the Docker image.
-
-Run the complete pipeline as a Python script, with one input folder and one
-output folder:
+Replace `input` with a NIfTI file or a folder of scans.
 
 ```bash
 python run_inference.py --input input --output outputs/my-run --device cpu
 ```
 
-Place your 3D NIfTI images in `input`, or replace `input` with your image folder. All `.nii` and
-`.nii.gz` files directly inside that folder are processed; subfolders are not
-searched. A single NIfTI file is also accepted. The equivalent installed command
-is `deeproot pipeline --input input --output outputs/my-run --device cpu`.
+The equivalent CLI command is
+`deeproot pipeline --input input --output outputs/my-run --device cpu`.
+Run it from the repository root or set `DEEPROOT_MODELS` to the model directory.
 
-## Outputs and settings
+## Outputs
 
-```text
-outputs/my-run/
-  sr/<case>_0000.nii.gz       Super-resolved image
-  segment_raw/<case>.nii.gz  Raw-input segmentation
-  segment_sr/<case>.nii.gz   Super-resolved-image segmentation
-  statistics/case_level_metrics.csv    One summary row per mask
-  statistics/branch_level_metrics.csv  One row per retained branch
-  run.json                  Settings, versions, and model checksums
-```
+For an input named `plant01.nii.gz`, look in `outputs/my-run/` for these files.
 
-Both masks use **0 = background** and **1 = root**. Each mask is an independent
-prediction aligned to its corresponding image. The SR target defaults to 1 in the input header's spatial units (1 mm for mm headers). Both segmentation predictions
-use the supplied **1 mm inference plans**.
+| File | Contents |
+| --- | --- |
+| `sr/plant01_0000.nii.gz` | Super-resolved MRI |
+| `segment_raw/plant01.nii.gz` | Root mask on the native scan grid |
+| `segment_sr/plant01.nii.gz` | Root mask on the SR grid |
+| `statistics/case_level_metrics.csv` | Two rows per scan, labeled `raw` and `sr` |
+| `statistics/branch_level_metrics.csv` | One row per retained branch |
+| `run.json` | Settings, software versions and model checksums |
 
-The summary CSV has two rows per image: `segmentation=raw` and `segmentation=sr`.
-It reports root volume, retained branch count and length, thickness, and flush
-angle. Column names state the physical units: mm, mm³, or degrees.
+Both masks encode **0 for background** and **1 for root**. Each prediction
+aligns with its own image. Both use the supplied 1 mm inference plans.
+The default SR target spacing is one unit in the NIfTI header (1 mm for
+scans with millimeter units).
 
-Trait extraction follows the supplied `root_thickness_flush_angle_v3.1.py` method.
-By default it analyzes the largest 6-connected component with holes filled;
-`--no-lcc` analyzes all original foreground voxels. Saved segmentation masks are
-unchanged. The default growth direction starts at **low indices along input
-voxel axis 2**. Set `--top-axis` and `--top-is-high` to match your acquisition.
-The pipeline preserves this physical direction when SR reorients the image.
-See [trait definitions and limitations](docs/TRAITS.md) before comparing measurements.
+Trait tables report lengths and thicknesses in mm, volumes in mm³ and angles
+in degrees. Branch IDs are local to each mask. To compare the two predictions,
+start with the case-level rows for the same scan.
 
-To compute CSVs from existing binary masks without rerunning SR or segmentation:
+### Measure existing masks
+
+With the Python package installed, run the following command on 3D binary
+NIfTI masks. This step works without model weights.
 
 ```bash
 deeproot traits --input path/to/masks --output outputs/traits --segmentation-name raw
 ```
 
-- `--threads 4`: CPU thread count; default 4.
-- `--tile-size 64`: reduce SR activation memory; default 96.
-- `--disable-tta`: disable segmentation mirror augmentation for a faster run.
-  This changes predictions; mirroring is enabled by default.
-- `--overwrite`: replace existing outputs.
-- `--assume-mm`: explicitly treat unknown NIfTI spatial units as mm for traits.
-- `deeproot pipeline --help`: show all options.
+**Check the root orientation before measuring angles.** By default, DeepRoot
+expects the root crown at low indices along voxel axis 2. Use `--top-axis`
+and `--top-is-high` to match your scan. The full pipeline carries this physical
+direction into the SR image. For standalone masks, use the axes of the supplied
+mask.
 
-Full-volume CPU inference can take tens of minutes or longer. Native macOS was
-faster than the ARM64 Docker image in our smoke test. This release uses CPU on
-Macs; the published Docker image is CPU-only. See the validation record for
-measured timings and test coverage.
+By default, trait analysis keeps the largest 6-connected component and fills
+enclosed holes. Use `--no-lcc` to measure the original foreground. Filtering
+affects only trait calculations. See [trait definitions and limitations](docs/TRAITS.md).
+
+### Pipeline options
+
+| Option | When to use it |
+| --- | --- |
+| `--threads 4` | Set the CPU thread count. The default is 4. |
+| `--tile-size 64` | Reduce SR memory use with smaller tiles. The default edge length is 96 voxels. |
+| `--disable-tta` | Skip mirror augmentation to speed up segmentation. This changes predictions. |
+| `--assume-mm` | Treat unknown spatial units as millimeters when you have verified the spacing. |
+| `--overwrite` | Replace existing outputs when rerunning a case. |
+
+Run `deeproot pipeline --help` for all options.
 
 ## Development
+
+After installing the Python package, run the regression tests.
 
 ```bash
 python -m pip install -r requirements/dev.txt
 python -m pytest
 ```
 
-Build the image after obtaining the models:
+Build the Docker image after downloading the model weights.
 
 ```bash
 docker build -t deeproot:local .
 ```
 
-Upstream attribution and licenses are listed in
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+[Validation record](docs/VALIDATION.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
